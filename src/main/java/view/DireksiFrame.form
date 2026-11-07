@@ -614,7 +614,7 @@
                                 <Column editable="false" title="Tanggal" type="java.lang.Object"/>
                                 <Column editable="false" title="Blok Lahan" type="java.lang.Object"/>
                                 <Column editable="false" title="Komoditas" type="java.lang.Object"/>
-                                <Column editable="false" title="Total (Kg)" type="java.lang.Object"/>
+                                <Column editable="false" title="Berat Bersih (Kg)" type="java.lang.Object"/>
                                 <Column editable="false" title="Tidak Layak (Kg)" type="java.lang.Object"/>
                                 <Column editable="false" title="Kualitas" type="java.lang.Object"/>
                               </Table>
@@ -1174,6 +1174,7 @@
                       <SubComponents>
                         <Component class="javax.swing.JTable" name="tblEvaluasi">
                           <Properties>
+                            <Property name="autoResizeMode" type="int" value="0"/>
                             <Property name="font" type="java.awt.Font" editor="org.netbeans.beaninfo.editors.FontEditor">
                               <Font name="Segoe UI" size="13" style="0"/>
                             </Property>

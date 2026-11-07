@@ -15,6 +15,8 @@ import model.Panen;
 import model.Pegawai;
 
 public class AdminFrame extends javax.swing.JFrame {
+    private static final long serialVersionUID = 1L;
+
 
     private String selectedBlokKode = null;
     private final java.util.Set<String> selectedBlokFilter = new java.util.HashSet<>();
@@ -104,8 +106,32 @@ public class AdminFrame extends javax.swing.JFrame {
         cmbStatusEval.setModel(new javax.swing.DefaultComboBoxModel<>(new String[]{"Proses", "Selesai", "Pending"}));
 
         tblRekap.setAutoCreateRowSorter(true);
+        tblRekap.setAutoResizeMode(javax.swing.JTable.AUTO_RESIZE_OFF);
+        if (tblRekap.getColumnModel().getColumnCount() >= 7) {
+            int[] w = {80, 95, 170, 90, 130, 110, 85};
+            for (int i = 0; i < w.length; i++) {
+                tblRekap.getColumnModel().getColumn(i).setPreferredWidth(w[i]);
+                tblRekap.getColumnModel().getColumn(i).setWidth(w[i]);
+            }
+        }
         tblPanen.setAutoCreateRowSorter(true);
+        tblPanen.setAutoResizeMode(javax.swing.JTable.AUTO_RESIZE_OFF);
+        if (tblPanen.getColumnModel().getColumnCount() >= 7) {
+            int[] w = {80, 95, 170, 90, 85, 95, 130};
+            for (int i = 0; i < w.length; i++) {
+                tblPanen.getColumnModel().getColumn(i).setPreferredWidth(w[i]);
+                tblPanen.getColumnModel().getColumn(i).setWidth(w[i]);
+            }
+        }
         tblEvaluasi.setAutoCreateRowSorter(true);
+        tblEvaluasi.setAutoResizeMode(javax.swing.JTable.AUTO_RESIZE_OFF);
+        if (tblEvaluasi.getColumnModel().getColumnCount() >= 8) {
+            int[] w = {50, 180, 260, 110, 90, 260, 260, 260};
+            for (int i = 0; i < w.length; i++) {
+                tblEvaluasi.getColumnModel().getColumn(i).setPreferredWidth(w[i]);
+                tblEvaluasi.getColumnModel().getColumn(i).setWidth(w[i]);
+            }
+        }
         tblBlokLahan.setAutoCreateRowSorter(true);
         tblPegawai.setAutoCreateRowSorter(true);
 
@@ -310,22 +336,37 @@ public class AdminFrame extends javax.swing.JFrame {
             txtTidakLayak.requestFocus();
             return null;
         }
-        if (thnTanam.isEmpty() || !thnTanam.matches("\\d{4}")) {
-            JOptionPane.showMessageDialog(this, "<html><div style='width: 300px;'><b>Validasi Gagal:</b> Tahun tanam produk wajib diisi dengan 4 digit angka yang valid (contoh: 2018)!</div></html>", "Input Tidak Valid", JOptionPane.WARNING_MESSAGE);
+        if (!InputValidator.isValidTahunTanam(thnTanam)) {
+            JOptionPane.showMessageDialog(this, "<html><div style='width: 300px;'><b>Validasi Gagal:</b> Tahun tanam harus 4 digit antara tahun " + config.Constants.TAHUN_TANAM_MIN + " s.d. " + java.time.LocalDate.now().getYear() + "!</div></html>", "Input Tidak Valid", JOptionPane.WARNING_MESSAGE);
             txtTahunTanamPanen.requestFocus();
             return null;
         }
-        if (date.isEmpty() || !InputValidator.isValidDate(date)) {
-            JOptionPane.showMessageDialog(this, "<html><div style='width: 300px;'><b>Validasi Gagal:</b> Tanggal panen wajib diisi dengan format YYYY-MM-DD yang valid!</div></html>", "Input Tidak Valid", JOptionPane.WARNING_MESSAGE);
+        if (!InputValidator.isValidPastOrTodayDate(date)) {
+            JOptionPane.showMessageDialog(this, "<html><div style='width: 300px;'><b>Validasi Gagal:</b> Tanggal panen wajib diisi format YYYY-MM-DD yang valid dan tidak boleh di masa depan (maksimal hari ini)!</div></html>", "Input Tidak Valid", JOptionPane.WARNING_MESSAGE);
             txtTanggalPanen.requestFocus();
             return null;
         }
-        double first = Double.parseDouble(input1);
-        double second = Double.parseDouble(input2);
-        double reject = Double.parseDouble(rejectText);
-        double total = "Sawit".equalsIgnoreCase(commodity) ? Panen.hitungTotalSawit(first, second) : first;
-        if (total <= 0 || reject > total) {
-            JOptionPane.showMessageDialog(this, "<html><div style='width: 320px;'>Total panen harus lebih dari nol dan hasil tidak layak tidak boleh melebihi total panen (karena hasil tidak layak merupakan bagian dari total panen kotor).</div></html>", "Input Tidak Valid", JOptionPane.WARNING_MESSAGE);
+        double first = Double.parseDouble(InputValidator.normalizeNumberInput(input1));
+        double second = Double.parseDouble(InputValidator.normalizeNumberInput(input2));
+        double reject = Double.parseDouble(InputValidator.normalizeNumberInput(rejectText));
+
+        if ("Karet".equalsIgnoreCase(commodity)) {
+            if (second < 0 || second > 100) {
+                JOptionPane.showMessageDialog(this, "<html><div style='width: 300px;'><b>Validasi Gagal:</b> Kadar air karet harus antara 0% hingga 100%!</div></html>", "Input Tidak Valid", JOptionPane.WARNING_MESSAGE);
+                txtInput2.requestFocus();
+                return null;
+            }
+            if (second > first) {
+                JOptionPane.showMessageDialog(this, "<html><div style='width: 300px;'><b>Validasi Gagal:</b> Nilai kadar air (" + second + ") tidak boleh melebihi berat kotor karet (" + first + " kg)!</div></html>", "Input Tidak Valid", JOptionPane.WARNING_MESSAGE);
+                txtInput2.requestFocus();
+                return null;
+            }
+        }
+
+        double total = "Sawit".equalsIgnoreCase(commodity) ? Panen.hitungTotalSawit(first, second) : Panen.hitungKaretBersih(first, second);
+        double maxRejectAllowed = "Sawit".equalsIgnoreCase(commodity) ? total : first;
+        if (total <= 0 || reject > maxRejectAllowed) {
+            JOptionPane.showMessageDialog(this, "<html><div style='width: 320px;'>Total panen harus lebih dari nol dan hasil tidak layak tidak boleh melebihi total panen kotor (" + maxRejectAllowed + " Kg).</div></html>", "Input Tidak Valid", JOptionPane.WARNING_MESSAGE);
             return null;
         }
         Panen panen = new Panen(id, date, block, commodity, first, second, total, reject, "", thnTanam);
@@ -342,9 +383,9 @@ public class AdminFrame extends javax.swing.JFrame {
                 p.getTanggal(),
                 p.getBlokLahan(),
                 p.getKomoditas(),
+                p.getKualitas(),
                 p.getTahunTanam(),
-                df.format(p.getTotalPanen()),
-                p.getKualitas()
+                df.format(p.getTotalPanen())
             });
         }
     }
@@ -1196,7 +1237,7 @@ public class AdminFrame extends javax.swing.JFrame {
 
             },
             new String [] {
-                "ID Panen", "Tanggal", "Blok Lahan", "Komoditas", "Tahun Tanam", "Total Panen (Kg)", "Kualitas"
+                "ID Panen", "Tanggal", "Blok Lahan", "Komoditas", "Kualitas", "Tahun Tanam", "Berat Bersih (Kg)"
             }
         ) {
             boolean[] canEdit = new boolean [] {
@@ -1377,7 +1418,7 @@ public class AdminFrame extends javax.swing.JFrame {
 
             },
             new String [] {
-                "ID Panen", "Tanggal", "Blok Lahan", "Komoditas", "Total (Kg)", "Tidak Layak (Kg)", "Kualitas"
+                "ID Panen", "Tanggal", "Blok Lahan", "Komoditas", "Berat Bersih (Kg)", "Tidak Layak (Kg)", "Kualitas"
             }
         ) {
             boolean[] canEdit = new boolean [] {
@@ -2127,14 +2168,31 @@ public class AdminFrame extends javax.swing.JFrame {
     }//GEN-LAST:event_rbKaretActionPerformed
 
     private void btnSimpanActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSimpanActionPerformed
-        String newId = DataStore.getInstance().generatePanenId();
-        Panen panen = buildPanen(newId);
+        Panen panen = buildPanen("");
         if (panen == null) return;
-        DataStore.getInstance().addPanen(panen);
-        JOptionPane.showMessageDialog(this, "Data panen berhasil disimpan dengan ID: " + newId);
-        refreshPanenTable();
-        refreshRekapTable();
-        resetPanenForm();
+        String newId = DataStore.getInstance().generatePanenId();
+        panen.setIdPanen(newId);
+
+        btnSimpan.setEnabled(false);
+        setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
+
+        new javax.swing.SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                DataStore.getInstance().addPanen(panen);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                btnSimpan.setEnabled(true);
+                setCursor(java.awt.Cursor.getDefaultCursor());
+                JOptionPane.showMessageDialog(AdminFrame.this, "Data panen berhasil disimpan dengan ID: " + util.UiStyles.escapeHtml(newId));
+                refreshPanenTable();
+                refreshRekapTable();
+                resetPanenForm();
+            }
+        }.execute();
     }//GEN-LAST:event_btnSimpanActionPerformed
 
     private void btnPerbaruiActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnPerbaruiActionPerformed
@@ -2144,11 +2202,34 @@ public class AdminFrame extends javax.swing.JFrame {
         }
         Panen panen = buildPanen(selectedPanenId);
         if (panen == null) return;
-        if (!DataStore.getInstance().updatePanen(panen)) return;
-        JOptionPane.showMessageDialog(this, "Data panen berhasil diperbarui!");
-        refreshPanenTable();
-        refreshRekapTable();
-        resetPanenForm();
+
+        btnPerbarui.setEnabled(false);
+        setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
+
+        new javax.swing.SwingWorker<Boolean, Void>() {
+            @Override
+            protected Boolean doInBackground() throws Exception {
+                return DataStore.getInstance().updatePanen(panen);
+            }
+
+            @Override
+            protected void done() {
+                btnPerbarui.setEnabled(true);
+                setCursor(java.awt.Cursor.getDefaultCursor());
+                try {
+                    if (get()) {
+                        JOptionPane.showMessageDialog(AdminFrame.this, "Data panen " + util.UiStyles.escapeHtml(selectedPanenId) + " berhasil diperbarui!");
+                        refreshPanenTable();
+                        refreshRekapTable();
+                        resetPanenForm();
+                    } else {
+                        JOptionPane.showMessageDialog(AdminFrame.this, "Gagal memperbarui data panen.", "Error", JOptionPane.ERROR_MESSAGE);
+                    }
+                } catch (Exception e) {
+                    JOptionPane.showMessageDialog(AdminFrame.this, "Terjadi kesalahan: " + util.UiStyles.escapeHtml(e.getMessage()), "Error", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
     }//GEN-LAST:event_btnPerbaruiActionPerformed
 
     private void btnHapusActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnHapusActionPerformed
@@ -2158,23 +2239,41 @@ public class AdminFrame extends javax.swing.JFrame {
         }
 
         int confirm = JOptionPane.showConfirmDialog(this,
-            "<html><div style='width: 350px;'>Apakah Anda yakin ingin menghapus data panen <b>" + selectedPanenId + "</b>?<br><br>" +
+            "<html><div style='width: 350px;'>Apakah Anda yakin ingin menghapus data panen <b>" + util.UiStyles.escapeHtml(selectedPanenId) + "</b>?<br><br>" +
             "<small style='color: #475569;'>Catatan: Rincian produk panen (sawit/karet) serta riwayat perubahan terkait akan ikut dibersihkan secara otomatis.</small></div></html>",
             "Konfirmasi Hapus Panen",
             JOptionPane.YES_NO_OPTION,
             JOptionPane.WARNING_MESSAGE);
 
         if (confirm == JOptionPane.YES_OPTION) {
-            try {
-                DataStore.getInstance().deletePanen(selectedPanenId);
-                JOptionPane.showMessageDialog(this, "Data berhasil dihapus!");
-                refreshPanenTable();
-                refreshRekapTable();
-                resetPanenForm();
-                selectedPanenId = null;
-            } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, "<html><div style='width: 320px;'><b>Gagal Menghapus Panen:</b><br>" + ex.getMessage() + "</div></html>", "Peringatan", JOptionPane.WARNING_MESSAGE);
-            }
+            btnHapus.setEnabled(false);
+            setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
+
+            new javax.swing.SwingWorker<Boolean, Void>() {
+                @Override
+                protected Boolean doInBackground() throws Exception {
+                    return DataStore.getInstance().deletePanen(selectedPanenId);
+                }
+
+                @Override
+                protected void done() {
+                    btnHapus.setEnabled(true);
+                    setCursor(java.awt.Cursor.getDefaultCursor());
+                    try {
+                        if (get()) {
+                            JOptionPane.showMessageDialog(AdminFrame.this, "Data berhasil dihapus!");
+                            refreshPanenTable();
+                            refreshRekapTable();
+                            resetPanenForm();
+                            selectedPanenId = null;
+                        } else {
+                            JOptionPane.showMessageDialog(AdminFrame.this, "Gagal menghapus data panen.", "Error", JOptionPane.ERROR_MESSAGE);
+                        }
+                    } catch (Exception ex) {
+                        JOptionPane.showMessageDialog(AdminFrame.this, "<html><div style='width: 320px;'><b>Gagal Menghapus Panen:</b><br>" + util.UiStyles.escapeHtml(ex.getMessage()) + "</div></html>", "Peringatan", JOptionPane.WARNING_MESSAGE);
+                    }
+                }
+            }.execute();
         }
     }//GEN-LAST:event_btnHapusActionPerformed
 
@@ -2287,9 +2386,12 @@ public class AdminFrame extends javax.swing.JFrame {
         for (Panen p : list) {
             boolean matchKom = "Semua".equalsIgnoreCase(filterKom) || p.getKomoditas().equalsIgnoreCase(filterKom);
             boolean matchTgl = true;
-            if (!tglAwal.isEmpty() && p.getTanggal().compareTo(tglAwal) < 0) matchTgl = false;
-            if (!tglAkhir.isEmpty() && p.getTanggal().compareTo(tglAkhir) > 0) matchTgl = false;
-            boolean matchMutu = "Semua Mutu".equalsIgnoreCase(filterMutu) || p.getKualitas().equalsIgnoreCase(filterMutu);
+            if (p.getTanggal() == null) matchTgl = false;
+            else {
+                if (!tglAwal.isEmpty() && p.getTanggal().compareTo(tglAwal) < 0) matchTgl = false;
+                if (!tglAkhir.isEmpty() && p.getTanggal().compareTo(tglAkhir) > 0) matchTgl = false;
+            }
+            boolean matchMutu = "Semua Mutu".equalsIgnoreCase(filterMutu) || (p.getKualitas() != null && p.getKualitas().equalsIgnoreCase(filterMutu));
             boolean matchBlok = selectedBlokFilter.isEmpty() || selectedBlokFilter.contains(p.getKodeBlok());
 
             if (matchKom && matchTgl && matchMutu && matchBlok) {
@@ -2349,7 +2451,7 @@ public class AdminFrame extends javax.swing.JFrame {
         lblTotalBulan.setText("<html>" + df.format(metrics[0]) + " Kg<br><span style=\'font-size:10px;font-weight:normal;color:#64748b;\'>Rata-rata: " + df.format(metrics[2]) + " Kg/bln</span></html>");
         lblPersenTidakLayak.setText(df.format(metrics[1]) + "%");
         
-        String defaultStatus = (metrics[0] > 0 && metrics[1] <= 4.0) ? "Selesai" : "Proses";
+        String defaultStatus = (metrics[0] > 0 && metrics[1] <= config.Constants.AMBANG_BAIK) ? "Selesai" : "Proses";
         cmbStatusEval.setSelectedItem(defaultStatus);
 
         if (metrics[0] <= 0) {
@@ -2366,7 +2468,10 @@ public class AdminFrame extends javax.swing.JFrame {
         }
 
         for (Evaluasi existingEv : DataStore.getInstance().getEvaluasiList()) {
-            if (existingEv.getTglAwal().equals(tglAwal) && existingEv.getTglAkhir().equals(tglAkhir)) {
+            if (existingEv == null) continue;
+            String ea = existingEv.getTglAwal();
+            String ek = existingEv.getTglAkhir();
+            if (ea != null && ek != null && ea.equals(tglAwal) && ek.equals(tglAkhir)) {
                 JOptionPane.showMessageDialog(this,
                     "<html><div style='width: 320px;'><b>Evaluasi Duplikat:</b> Evaluasi untuk rentang periode <b>"
                     + tglAwal + "</b> s.d. <b>" + tglAkhir + "</b> sudah ada dalam sistem dengan ID: <b>"

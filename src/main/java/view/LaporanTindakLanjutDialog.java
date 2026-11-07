@@ -22,6 +22,8 @@ import model.DataStore;
 import model.Evaluasi;
 
 public class LaporanTindakLanjutDialog extends JDialog {
+    private static final long serialVersionUID = 1L;
+
 
     private final Evaluasi evaluasi;
     private final DecimalFormat df = new DecimalFormat("#,##0.00");

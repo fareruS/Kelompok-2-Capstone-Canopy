@@ -1,5 +1,9 @@
 package model;
 
+import config.Constants;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -7,9 +11,11 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Locale;
-import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Date;
 import config.Koneksi;
 
 public class DataStore {
@@ -18,6 +24,8 @@ public class DataStore {
 
     private String currentUser = "admin_sawit";
     private boolean offlineMode = true;
+    private final Map<String, Integer> failedAttempts = new HashMap<>();
+    private final Map<String, Long> lockoutExpiry = new HashMap<>();
 
     public boolean isOfflineMode() { return offlineMode; }
 
@@ -47,7 +55,7 @@ public class DataStore {
         pegawaiList.add(new Pegawai("U006", "Andi Saputra", "andi.petugas", "petugas123", "081234560006", "Petugas", "Afdeling I (Sawit)"));
 
         addPanenInternal(new Panen("PN001", "2026-10-25", "SW001 - Blok Sawit A01", "Sawit", 100, 250, 1250.0, 45.0, "Baik", "2018"));
-        addPanenInternal(new Panen("PN002", "2026-10-26", "KR001 - Blok Karet B01", "Karet", 680, 28, 680.0, 20.0, "Cukup", "2015"));
+        addPanenInternal(new Panen("PN002", "2026-10-26", "KR001 - Blok Karet B01", "Karet", 680, 28, 489.6, 20.0, "Baik", "2015"));
         addPanenInternal(new Panen("PN003", "2026-10-27", "SW002 - Blok Sawit A02", "Sawit", 80, 180, 980.0, 35.0, "Baik", "2019"));
 
         evaluasiList.add(new Evaluasi("EV001", "2026-10-01", "2026-10-31", 2910.0, 3.44, "Selesai",
@@ -188,6 +196,7 @@ public class DataStore {
             rsPanen.close();
 
             ensureEvaluasiColumns(c);
+            ensureKaretBeratBersih(c);
             boolean hasTglAwal = hasEvaluasiTglAwal(c);
             boolean hasPetugasCol = hasEvaluasiPetugasCol(c);
             String evalQuery = hasTglAwal
@@ -234,28 +243,19 @@ public class DataStore {
 
             st.close();
 
-            if (!tempBlok.isEmpty()) {
-                blokList.clear();
-                blokList.addAll(tempBlok);
-            }
-            if (!tempPegawai.isEmpty()) {
-                pegawaiList.clear();
-                pegawaiList.addAll(tempPegawai);
-            }
-            if (!tempPanen.isEmpty()) {
-                panenList.clear();
-                panenList.addAll(tempPanen);
-            }
-            if (!tempEvaluasi.isEmpty()) {
-                evaluasiList.clear();
-                evaluasiList.addAll(tempEvaluasi);
-            }
-            if (!tempRiwayat.isEmpty()) {
-                riwayatList.clear();
-                riwayatList.addAll(tempRiwayat);
-            }
+            blokList.clear();
+            blokList.addAll(tempBlok);
+            pegawaiList.clear();
+            pegawaiList.addAll(tempPegawai);
+            panenList.clear();
+            panenList.addAll(tempPanen);
+            evaluasiList.clear();
+            evaluasiList.addAll(tempEvaluasi);
+            riwayatList.clear();
+            riwayatList.addAll(tempRiwayat);
 
         } catch (Exception e) {
+            offlineMode = true;
             System.err.println("Gagal memuat database canopy: " + e.getMessage());
         }
     }
@@ -264,16 +264,49 @@ public class DataStore {
     public synchronized Pegawai findPegawai(String userOrId, String password) {
         if (userOrId == null || password == null) return null;
         String u = userOrId.trim();
-        String p = password.trim();
-        for (Pegawai peg : pegawaiList) {
-            if ((peg.getUsername().equalsIgnoreCase(u)
-                    || peg.getIdPegawai().equalsIgnoreCase(u)
-                    || peg.getNamaPegawai().equalsIgnoreCase(u))
-                    && (peg.getPassword().equals(password) || peg.getPassword().trim().equals(p))) {
-                return peg;
+        String key = u.toLowerCase(Locale.ROOT);
+        long now = System.currentTimeMillis();
+
+        Long lockUntil = lockoutExpiry.get(key);
+        if (lockUntil != null) {
+            if (now < lockUntil) {
+                long remainingMinutes = (lockUntil - now + 59999) / 60000;
+                throw new IllegalStateException("Akun '" + u + "' terkunci sementara karena 5 kali percobaan login gagal. Coba lagi dalam " + remainingMinutes + " menit.");
+            } else {
+                lockoutExpiry.remove(key);
+                failedAttempts.remove(key);
             }
         }
-        return null;
+
+        Pegawai found = null;
+        for (Pegawai peg : pegawaiList) {
+            // Login HANYA via username (case-insensitive) dan verifikasi password string tanpa trim()
+            if (peg.getUsername() != null && peg.getUsername().equalsIgnoreCase(u)) {
+                if (peg.getPassword() != null && peg.getPassword().equals(password)) {
+                    found = peg;
+                }
+                break;
+            }
+        }
+
+        if (found != null) {
+            failedAttempts.remove(key);
+            lockoutExpiry.remove(key);
+            return found;
+        } else {
+            int attempts = failedAttempts.getOrDefault(key, 0) + 1;
+            failedAttempts.put(key, attempts);
+            if (attempts >= Constants.MAX_LOGIN_ATTEMPTS) {
+                lockoutExpiry.put(key, now + Constants.LOCKOUT_DURATION_MS);
+                System.err.println("[SECURITY] Rate-limit login: Akun '" + key + "' dikunci selama 15 menit setelah 5x gagal login.");
+                throw new IllegalStateException("Terlalu banyak percobaan gagal (5x). Akun '" + u + "' dikunci selama 15 menit.");
+            }
+            return null;
+        }
+    }
+
+    public synchronized void reload() {
+        loadFromDatabase();
     }
 
     public String getCurrentUser() { return currentUser; }
@@ -739,11 +772,18 @@ public class DataStore {
                 ps.executeUpdate();
             }
         } else {
-            try (PreparedStatement ps = c.prepareStatement(
-                    "INSERT INTO karet (id_produk, kadar_air_karet, berat_kotor_karet) VALUES (?, ?, ?)")) {
+            ensureKaretBeratBersih(c);
+            boolean hasBersih = hasKaretBeratBersihCol(c);
+            String sql = hasBersih
+                    ? "INSERT INTO karet (id_produk, kadar_air_karet, berat_kotor_karet, berat_bersih) VALUES (?, ?, ?, ?)"
+                    : "INSERT INTO karet (id_produk, kadar_air_karet, berat_kotor_karet) VALUES (?, ?, ?)";
+            try (PreparedStatement ps = c.prepareStatement(sql)) {
                 ps.setString(1, idProduk);
                 ps.setInt(2, (int) Math.round(p.getInput2()));
                 ps.setInt(3, (int) Math.round(p.getInput1()));
+                if (hasBersih) {
+                    ps.setDouble(4, p.getTotalPanen());
+                }
                 ps.executeUpdate();
             }
         }
@@ -762,13 +802,15 @@ public class DataStore {
     }
 
     public synchronized String getCurrentUserId() {
-        for (Pegawai p : pegawaiList) {
-            if (p.getUsername().equalsIgnoreCase(currentUser)) return p.getIdPegawai();
+        if (currentUser == null || currentUser.trim().isEmpty()) {
+            return null;
         }
         for (Pegawai p : pegawaiList) {
-            if ("Admin".equalsIgnoreCase(p.getRole())) return p.getIdPegawai();
+            if (p.getUsername() != null && p.getUsername().equalsIgnoreCase(currentUser.trim())) {
+                return p.getIdPegawai();
+            }
         }
-        return pegawaiList.isEmpty() ? "U001" : pegawaiList.get(0).getIdPegawai();
+        return null;
     }
     public synchronized boolean updatePanen(Panen p) {
         for (int i = 0; i < panenList.size(); i++) {
@@ -922,26 +964,11 @@ public class DataStore {
     }
 
     public static String normalizeStatus(String status) {
-        if (status == null) return "Proses";
-        String value = status.trim();
-        if (value.equalsIgnoreCase("Selesai") || value.toLowerCase().contains("selesai") || value.toLowerCase().contains("sesuai")) {
-            return "Selesai";
-        }
-        if (value.equalsIgnoreCase("Proses") || value.toLowerCase().contains("proses") || value.toLowerCase().contains("peningkatan") || value.equalsIgnoreCase("diproses")) {
-            return "Proses";
-        }
-        if (value.equalsIgnoreCase("Pending") || value.toLowerCase().contains("pending") || value.toLowerCase().contains("tunda")) {
-            return "Pending";
-        }
-        return "Proses";
+        return Constants.toUiStatus(status);
     }
 
     public static String toDbStatus(String status) {
-        if (status == null) return "diproses";
-        String val = status.trim().toLowerCase();
-        if (val.contains("selesai") || val.contains("sesuai")) return "selesai";
-        if (val.contains("pending") || val.contains("tunda")) return "pending";
-        return "diproses";
+        return Constants.toDbStatus(status);
     }
 
     private static String catatanTindakLanjut(Evaluasi ev) {
@@ -1068,6 +1095,32 @@ public class DataStore {
         } catch (Exception ignored) {}
     }
 
+    private static boolean hasKaretBeratBersihCol(Connection c) {
+        try (ResultSet rs = c.getMetaData().getColumns(null, null, "karet", "berat_bersih")) {
+            return rs.next();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static void ensureKaretBeratBersih(Connection c) {
+        try (Statement st = c.createStatement()) {
+            st.execute("ALTER TABLE karet ADD COLUMN berat_bersih DECIMAL(10,2) DEFAULT NULL");
+        } catch (Exception ignored) {}
+        try (Statement st = c.createStatement()) {
+            st.executeUpdate("UPDATE karet SET berat_bersih = ROUND(berat_kotor_karet * (100 - kadar_air_karet) / 100.0, 2) WHERE berat_bersih IS NULL");
+        } catch (Exception ignored) {}
+        try (Statement st = c.createStatement()) {
+            st.executeUpdate(
+                "UPDATE aktivitas_panen ap " +
+                "JOIN produk_panen pp ON pp.aktivitas_panen_id_panen = ap.id_panen " +
+                "JOIN karet kr ON kr.id_produk = pp.id_produk " +
+                "SET ap.total_jumlah_panen = kr.berat_bersih " +
+                "WHERE ap.total_jumlah_panen = kr.berat_kotor_karet AND kr.berat_bersih IS NOT NULL"
+            );
+        } catch (Exception ignored) {}
+    }
+
     private static void ensureEvaluasiColumns(Connection c) {
         try (Statement st = c.createStatement()) {
             st.execute("ALTER TABLE evaluasi_panen ADD COLUMN tanggal_awal DATE DEFAULT NULL");
@@ -1138,39 +1191,30 @@ public class DataStore {
 
     // Overload used during loadFromDatabase when panenList is not yet committed
     private double[] calculateMetrics(String startDate, String endDate, List<Panen> source) {
-        double totalKg = 0;
-        double totalReject = 0;
+        BigDecimal totalKg = BigDecimal.ZERO;
+        BigDecimal totalReject = BigDecimal.ZERO;
         for (Panen p : source) {
+            if (p == null || p.getTanggal() == null) continue;
             boolean inRange = true;
             if (startDate != null && !startDate.trim().isEmpty() && p.getTanggal().compareTo(startDate.trim()) < 0) inRange = false;
             if (endDate != null && !endDate.trim().isEmpty() && p.getTanggal().compareTo(endDate.trim()) > 0) inRange = false;
-            if (inRange) { totalKg += p.getTotalPanen(); totalReject += p.getTidakLayak(); }
+            if (inRange) {
+                totalKg = totalKg.add(BigDecimal.valueOf(p.getTotalPanen()));
+                totalReject = totalReject.add(BigDecimal.valueOf(p.getTidakLayak()));
+            }
         }
-        double rejectPercent = totalKg > 0 ? (totalReject / totalKg) * 100.0 : 0.0;
+        double dTotalKg = totalKg.setScale(2, RoundingMode.HALF_UP).doubleValue();
+        double rejectPercent = dTotalKg > 0
+                ? totalReject.multiply(BigDecimal.valueOf(100.0)).divide(totalKg, 2, RoundingMode.HALF_UP).doubleValue()
+                : 0.0;
         int months = countCalendarMonths(startDate, endDate);
-        double avgPerMonth = months > 0 ? totalKg / months : totalKg;
-        return new double[]{ totalKg, rejectPercent, avgPerMonth };
+        double avgPerMonth = months > 0
+                ? totalKg.divide(BigDecimal.valueOf(months), 2, RoundingMode.HALF_UP).doubleValue()
+                : dTotalKg;
+        return new double[]{ dTotalKg, rejectPercent, avgPerMonth };
     }
 
     public synchronized double[] calculateMetrics(String startDate, String endDate) {
-        double totalKg = 0;
-        double totalReject = 0;
-        for (Panen p : panenList) {
-            boolean inRange = true;
-            if (startDate != null && !startDate.trim().isEmpty() && p.getTanggal().compareTo(startDate.trim()) < 0) {
-                inRange = false;
-            }
-            if (endDate != null && !endDate.trim().isEmpty() && p.getTanggal().compareTo(endDate.trim()) > 0) {
-                inRange = false;
-            }
-            if (inRange) {
-                totalKg += p.getTotalPanen();
-                totalReject += p.getTidakLayak();
-            }
-        }
-        double rejectPercent = totalKg > 0 ? (totalReject / totalKg) * 100.0 : 0.0;
-        int months = countCalendarMonths(startDate, endDate);
-        double avgPerMonth = totalKg / months;
-        return new double[]{ totalKg, rejectPercent, avgPerMonth };
+        return calculateMetrics(startDate, endDate, panenList);
     }
 }

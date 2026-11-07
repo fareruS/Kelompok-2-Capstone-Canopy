@@ -45,7 +45,8 @@ Pengembangan sistem ini sejalan dengan **SDG 9** (Industri, Inovasi, dan Infrast
 Fitur pendukung:
 
 - **Hitung metrik** panen (total produksi dan persentase hasil tidak layak) serta penentuan kualitas otomatis (Baik/Cukup/Kurang).
-- **Kalkulasi otomatis**: total sawit (tandan + brondolan) dan berat bersih karet (berat kotor dikurangi kadar air).
+- **Kalkulasi otomatis**: total sawit (tandan + brondolan) dan berat bersih karet menggunakan rumus resmi: $\text{berat\_bersih} = \text{berat\_kotor} \times (100 - \text{kadar\_air}) / 100$ (karena kadar air dinyatakan dalam persen %, bukan kilogram).
+- **Catatan Optimasi Query (IN-01)**: Sesuai batasan skema tugas, tidak dibuat indeks tambahan pada kolom tanggal (`CREATE INDEX` dibatasi), sehingga query rentang tanggal berjalan via full table scan.
 - **Filter multi-blok** (`PilihBlokDialog`) dan **date picker kalender**.
 - **Laporan tindak lanjut** (`LaporanTindakLanjutDialog`) untuk evaluasi panen.
 - **Riwayat perubahan** data panen (data sebelum dan sesudah).

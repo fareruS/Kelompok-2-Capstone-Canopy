@@ -5,6 +5,8 @@ import model.DataStore;
 import model.Pegawai;
 
 public class LoginFrame extends javax.swing.JFrame {
+    private static final long serialVersionUID = 1L;
+
 
     public LoginFrame() {
         initComponents();

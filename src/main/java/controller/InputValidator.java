@@ -1,7 +1,9 @@
 package controller;
 
+import config.Constants;
 import java.text.ParsePosition;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
 
 public class InputValidator {
 
@@ -9,10 +11,20 @@ public class InputValidator {
         return str != null && !str.trim().isEmpty();
     }
 
+    /**
+     * Menyeragamkan pemisah desimal: mengganti koma (,) menjadi titik (.).
+     */
+    public static String normalizeNumberInput(String str) {
+        if (str == null) return "";
+        return str.trim().replace(',', '.');
+    }
+
     public static boolean isPositiveNumber(String str) {
         if (!isValidString(str)) return false;
+        String normalized = normalizeNumberInput(str);
+        if (!normalized.matches("^\\d+(\\.\\d+)?$")) return false;
         try {
-            double val = Double.parseDouble(str.trim());
+            double val = Double.parseDouble(normalized);
             return Double.isFinite(val) && val > 0;
         } catch (NumberFormatException e) {
             return false;
@@ -21,8 +33,10 @@ public class InputValidator {
 
     public static boolean isNonNegativeNumber(String str) {
         if (!isValidString(str)) return false;
+        String normalized = normalizeNumberInput(str);
+        if (!normalized.matches("^\\d+(\\.\\d+)?$")) return false;
         try {
-            double val = Double.parseDouble(str.trim());
+            double val = Double.parseDouble(normalized);
             return Double.isFinite(val) && val >= 0;
         } catch (NumberFormatException e) {
             return false;
@@ -31,8 +45,10 @@ public class InputValidator {
 
     public static boolean isValidInteger(String str) {
         if (!isValidString(str)) return false;
+        String val = str.trim();
+        if (!val.matches("^\\d+$")) return false;
         try {
-            Integer.parseInt(str.trim());
+            Integer.parseInt(val);
             return true;
         } catch (NumberFormatException e) {
             return false;
@@ -46,6 +62,35 @@ public class InputValidator {
         String value = dateStr.trim();
         ParsePosition position = new ParsePosition(0);
         return sdf.parse(value, position) != null && position.getIndex() == value.length();
+    }
+
+    /**
+     * Memvalidasi format tanggal YYYY-MM-DD dan memastikan tanggal tidak di masa depan (<= hari ini).
+     */
+    public static boolean isValidPastOrTodayDate(String dateStr) {
+        if (!isValidDate(dateStr)) return false;
+        try {
+            LocalDate date = LocalDate.parse(dateStr.trim());
+            return !date.isAfter(LocalDate.now());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Memvalidasi tahun tanam 4 digit dengan rentang 1900 s.d. tahun berjalan.
+     */
+    public static boolean isValidTahunTanam(String yearStr) {
+        if (!isValidString(yearStr)) return false;
+        String val = yearStr.trim();
+        if (!val.matches("^\\d{4}$")) return false;
+        try {
+            int year = Integer.parseInt(val);
+            int currentYear = LocalDate.now().getYear();
+            return year >= Constants.TAHUN_TANAM_MIN && year <= currentYear;
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     public static boolean isValidDateRange(String startDate, String endDate) {
@@ -63,7 +108,7 @@ public class InputValidator {
 
     public static double parseDoubleSafe(String str, double defaultVal) {
         try {
-            return Double.parseDouble(str.trim());
+            return Double.parseDouble(normalizeNumberInput(str));
         } catch (Exception e) {
             return defaultVal;
         }
@@ -92,4 +137,3 @@ public class InputValidator {
         }
     }
 }
-

@@ -201,7 +201,8 @@ INSERT INTO `evaluasi_panen` (`id_evaluasi`, `tanggal_evaluasi`, `status`, `cata
 CREATE TABLE `karet` (
   `id_produk` varchar(10) NOT NULL,
   `kadar_air_karet` int DEFAULT NULL,
-  `berat_kotor_karet` int DEFAULT NULL
+  `berat_kotor_karet` int DEFAULT NULL,
+  `berat_bersih` decimal(10,2) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 --

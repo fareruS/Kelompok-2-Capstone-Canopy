@@ -178,7 +178,20 @@ public final class UiStyles {
         table.setSelectionForeground(TEXT);
         table.setDefaultRenderer(Object.class, new ReadableTableRenderer());
         table.getTableHeader().setFont(BODY.deriveFont(Font.BOLD));
-        table.getTableHeader().setPreferredSize(new Dimension(0, 32));
+        final javax.swing.table.TableCellRenderer baseHeaderRenderer = table.getTableHeader().getDefaultRenderer();
+        table.getTableHeader().setDefaultRenderer(new javax.swing.table.TableCellRenderer() {
+            @Override
+            public Component getTableCellRendererComponent(JTable t, Object val, boolean sel, boolean foc, int row, int col) {
+                Component c = baseHeaderRenderer.getTableCellRendererComponent(t, val, sel, foc, row, col);
+                if (c instanceof JComponent) {
+                    ((JComponent) c).setBorder(BorderFactory.createCompoundBorder(
+                        ((JComponent) c).getBorder(),
+                        BorderFactory.createEmptyBorder(5, 4, 5, 4)
+                    ));
+                }
+                return c;
+            }
+        });
         table.getTableHeader().setForeground(TEXT);
 
         // Wide datasets keep complete dates and headings instead of squeezing every column.
@@ -195,6 +208,7 @@ public final class UiStyles {
                 }
                 column.setMinWidth(Math.max(64, heading.stringWidth(table.getColumnName(index)) + 24));
                 column.setPreferredWidth(width);
+                column.setWidth(width);
             }
         }
     }

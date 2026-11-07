@@ -24,6 +24,8 @@ import model.BlokLahan;
 import model.DataStore;
 
 public class PilihBlokDialog extends JDialog {
+    private static final long serialVersionUID = 1L;
+
 
     private final Set<String> selectedCodes = new HashSet<>();
     private final List<JCheckBox> checkBoxes = new ArrayList<>();

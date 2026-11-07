@@ -1,5 +1,9 @@
 package model;
 
+import config.Constants;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 public class Panen implements KalkulasiPanen {
     private String idPanen;
     private String tanggal;
@@ -58,6 +62,8 @@ public class Panen implements KalkulasiPanen {
     public double getTotalPanen() { return totalPanen; }
     public void setTotalPanen(double totalPanen) { this.totalPanen = totalPanen; }
 
+    public double getBeratBersih() { return totalPanen; }
+
     public double getTidakLayak() { return tidakLayak; }
     public void setTidakLayak(double tidakLayak) { this.tidakLayak = tidakLayak; }
 
@@ -70,17 +76,21 @@ public class Panen implements KalkulasiPanen {
     @Override
     public double hitungPersentaseTidakLayak() {
         if (totalPanen <= 0) return 0.0;
-        return (tidakLayak / totalPanen) * 100.0;
+        BigDecimal reject = BigDecimal.valueOf(tidakLayak);
+        BigDecimal total = BigDecimal.valueOf(totalPanen);
+        return reject.multiply(BigDecimal.valueOf(100.0))
+                     .divide(total, 2, RoundingMode.HALF_UP)
+                     .doubleValue();
     }
 
     @Override
     public boolean isMemenuhiStandar() {
-        return hitungPersentaseTidakLayak() <= 5.0;
+        return hitungPersentaseTidakLayak() <= Constants.AMBANG_BAIK;
     }
 
     @Override
     public String tentukanKualitas() {
-        return tentukanKualitas(5.0, 10.0);
+        return tentukanKualitas(Constants.AMBANG_BAIK, Constants.AMBANG_CUKUP);
     }
 
     @Override
@@ -92,15 +102,37 @@ public class Panen implements KalkulasiPanen {
     }
 
     public static double hitungTotalSawit(double beratTandanKg, double beratBrondolanKg) {
-        return beratTandanKg + beratBrondolanKg;
+        BigDecimal b1 = BigDecimal.valueOf(beratTandanKg);
+        BigDecimal b2 = BigDecimal.valueOf(beratBrondolanKg);
+        return b1.add(b2).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
     public static double hitungTotalSawit(int jumlahJanjang, double bjrKg, double beratBrondolanKg) {
-        return (jumlahJanjang * bjrKg) + beratBrondolanKg;
+        BigDecimal janjang = BigDecimal.valueOf(jumlahJanjang);
+        BigDecimal bjr = BigDecimal.valueOf(bjrKg);
+        BigDecimal brondolan = BigDecimal.valueOf(beratBrondolanKg);
+        return janjang.multiply(bjr).add(brondolan).setScale(2, RoundingMode.HALF_UP).doubleValue();
     }
 
+    /**
+     * Definisi resmi perhitungan berat bersih karet (Dry Rubber Content / DRC / KKK):
+     * Rumus: beratKotorKg * (100.0 - kadarAirPersen) / 100.0
+     * Kadar air bersatuan persen (%), bukan kilogram (kg), sehingga 'kotor - kadar' salah dimensi satuan.
+     * Contoh verifikasi:
+     *   kotor = 680 kg, kadar = 28% -> 680 * (100 - 28) / 100 = 489.6 kg.
+     *
+     * @param beratKotorKg berat kotor / basah karet dalam kg
+     * @param kadarAirPersen kadar air karet dalam persen (%)
+     * @return berat bersih karet dalam kg
+     */
     public static double hitungKaretBersih(double beratKotorKg, double kadarAirPersen) {
-        double kkk = Math.max(0.0, 100.0 - kadarAirPersen);
-        return beratKotorKg * (kkk / 100.0);
+        BigDecimal kotor = BigDecimal.valueOf(beratKotorKg);
+        BigDecimal kadar = BigDecimal.valueOf(kadarAirPersen);
+        BigDecimal seratus = BigDecimal.valueOf(100.0);
+        BigDecimal kkk = seratus.subtract(kadar);
+        if (kkk.compareTo(BigDecimal.ZERO) < 0) {
+            kkk = BigDecimal.ZERO;
+        }
+        return kotor.multiply(kkk).divide(seratus, 2, RoundingMode.HALF_UP).doubleValue();
     }
 }

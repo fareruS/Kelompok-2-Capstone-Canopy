@@ -22,6 +22,8 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
 public class CalendarDialog extends javax.swing.JDialog {
+    private static final long serialVersionUID = 1L;
+
 
     private static final String[] MONTHS = {
         "Januari", "Februari", "Maret", "April", "Mei", "Juni",
@@ -282,8 +284,8 @@ public class CalendarDialog extends javax.swing.JDialog {
         lblTitle = new javax.swing.JLabel();
         pnlNavigation = new javax.swing.JPanel();
         btnPrev = new javax.swing.JButton();
-        cmbMonth = new javax.swing.JComboBox();
-        cmbYear = new javax.swing.JComboBox();
+        cmbMonth = new javax.swing.JComboBox<>();
+        cmbYear = new javax.swing.JComboBox<>();
         btnNext = new javax.swing.JButton();
         pnlWeekdays = new javax.swing.JPanel();
         lblSen = new javax.swing.JLabel();
@@ -464,8 +466,8 @@ public class CalendarDialog extends javax.swing.JDialog {
     private javax.swing.JButton btnNext;
     private javax.swing.JButton btnPrev;
     private javax.swing.JButton btnToday;
-    private javax.swing.JComboBox cmbMonth;
-    private javax.swing.JComboBox cmbYear;
+    private javax.swing.JComboBox<String> cmbMonth;
+    private javax.swing.JComboBox<Integer> cmbYear;
     private javax.swing.JLabel lblJum;
     private javax.swing.JLabel lblKam;
     private javax.swing.JLabel lblMin;

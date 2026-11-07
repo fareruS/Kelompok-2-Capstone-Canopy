@@ -14,6 +14,8 @@ import model.Panen;
 import model.Pegawai;
 
 public class DireksiFrame extends javax.swing.JFrame {
+    private static final long serialVersionUID = 1L;
+
     private final java.util.Set<String> selectedBlokFilter = new java.util.HashSet<>();
 
     private String selectedEvalId = null;
@@ -85,7 +87,23 @@ public class DireksiFrame extends javax.swing.JFrame {
         tblBlokLahan.setAutoCreateRowSorter(true);
         tblPegawai.setAutoCreateRowSorter(true);
         tblRekap.setAutoCreateRowSorter(true);
+        tblRekap.setAutoResizeMode(javax.swing.JTable.AUTO_RESIZE_OFF);
+        if (tblRekap.getColumnModel().getColumnCount() >= 7) {
+            int[] w = {80, 95, 170, 90, 130, 110, 85};
+            for (int i = 0; i < w.length; i++) {
+                tblRekap.getColumnModel().getColumn(i).setPreferredWidth(w[i]);
+                tblRekap.getColumnModel().getColumn(i).setWidth(w[i]);
+            }
+        }
         tblEvaluasi.setAutoCreateRowSorter(true);
+        tblEvaluasi.setAutoResizeMode(javax.swing.JTable.AUTO_RESIZE_OFF);
+        if (tblEvaluasi.getColumnModel().getColumnCount() >= 8) {
+            int[] w = {50, 180, 260, 110, 90, 260, 260, 260};
+            for (int i = 0; i < w.length; i++) {
+                tblEvaluasi.getColumnModel().getColumn(i).setPreferredWidth(w[i]);
+                tblEvaluasi.getColumnModel().getColumn(i).setWidth(w[i]);
+            }
+        }
         cmbStatusEval.setModel(new javax.swing.DefaultComboBoxModel<>(new String[]{"Proses", "Selesai", "Pending"}));
 
         javax.swing.event.DocumentListener evalListener = new javax.swing.event.DocumentListener() {
@@ -556,7 +574,7 @@ public class DireksiFrame extends javax.swing.JFrame {
 
             },
             new String [] {
-                "ID Panen", "Tanggal", "Blok Lahan", "Komoditas", "Total (Kg)", "Tidak Layak (Kg)", "Kualitas"
+                "ID Panen", "Tanggal", "Blok Lahan", "Komoditas", "Berat Bersih (Kg)", "Tidak Layak (Kg)", "Kualitas"
             }
         ) {
             boolean[] canEdit = new boolean [] {
@@ -1016,11 +1034,14 @@ public class DireksiFrame extends javax.swing.JFrame {
 
         for (Panen p : list) {
             boolean matchKom = "Semua".equalsIgnoreCase(filterKom) || p.getKomoditas().equalsIgnoreCase(filterKom);
-            boolean matchMutu = "Semua Mutu".equalsIgnoreCase(filterMutu) || p.getKualitas().equalsIgnoreCase(filterMutu);
+            boolean matchMutu = "Semua Mutu".equalsIgnoreCase(filterMutu) || (p.getKualitas() != null && p.getKualitas().equalsIgnoreCase(filterMutu));
             boolean matchBlok = selectedBlokFilter.isEmpty() || selectedBlokFilter.contains(p.getKodeBlok());
             boolean matchTgl = true;
-            if (!tglAwal.isEmpty() && p.getTanggal().compareTo(tglAwal) < 0) matchTgl = false;
-            if (!tglAkhir.isEmpty() && p.getTanggal().compareTo(tglAkhir) > 0) matchTgl = false;
+            if (p.getTanggal() == null) matchTgl = false;
+            else {
+                if (!tglAwal.isEmpty() && p.getTanggal().compareTo(tglAwal) < 0) matchTgl = false;
+                if (!tglAkhir.isEmpty() && p.getTanggal().compareTo(tglAkhir) > 0) matchTgl = false;
+            }
 
             if (matchKom && matchMutu && matchBlok && matchTgl) {
                 grandTotal += p.getTotalPanen();
@@ -1074,7 +1095,7 @@ public class DireksiFrame extends javax.swing.JFrame {
         lblTotalBulan.setText("<html>" + df.format(metrics[0]) + " Kg<br><span style=\'font-size:10px;font-weight:normal;color:#64748b;\'>Rata-rata: " + df.format(metrics[2]) + " Kg/bln</span></html>");
         lblPersenTidakLayak.setText(df.format(metrics[1]) + "%");
         
-        String defaultStatus = (metrics[0] > 0 && metrics[1] <= 4.0) ? "Selesai" : "Proses";
+        String defaultStatus = (metrics[0] > 0 && metrics[1] <= config.Constants.AMBANG_BAIK) ? "Selesai" : "Proses";
         cmbStatusEval.setSelectedItem(defaultStatus);
 
         if (metrics[0] <= 0) {
@@ -1091,7 +1112,10 @@ public class DireksiFrame extends javax.swing.JFrame {
         }
 
         for (Evaluasi existingEv : DataStore.getInstance().getEvaluasiList()) {
-            if (existingEv.getTglAwal().equals(tglAwal) && existingEv.getTglAkhir().equals(tglAkhir)) {
+            if (existingEv == null) continue;
+            String ea = existingEv.getTglAwal();
+            String ek = existingEv.getTglAkhir();
+            if (ea != null && ek != null && ea.equals(tglAwal) && ek.equals(tglAkhir)) {
                 JOptionPane.showMessageDialog(this,
                     "<html><div style='width: 320px;'><b>Evaluasi Duplikat:</b> Evaluasi untuk rentang periode <b>"
                     + tglAwal + "</b> s.d. <b>" + tglAkhir + "</b> sudah ada dalam sistem dengan ID: <b>"
@@ -1113,13 +1137,27 @@ public class DireksiFrame extends javax.swing.JFrame {
         String cPetugas = (txtCatatanPegawaiView != null && !txtCatatanPegawaiView.getText().trim().startsWith("(")) ? txtCatatanPegawaiView.getText().trim() : "-";
 
         String newId = DataStore.getInstance().generateEvalId();
-
         Evaluasi ev = new Evaluasi(newId, tglAwal, tglAkhir, metrics[0], metrics[1], status, cTindakLanjut, cEvaluasi, cPetugas);
-        DataStore.getInstance().addEvaluasi(ev);
 
-        JOptionPane.showMessageDialog(this, "Evaluasi panen berhasil disimpan dengan ID: " + newId);
-        refreshEvalTable();
-        resetEvalForm();
+        btnSimpanEval.setEnabled(false);
+        setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
+
+        new javax.swing.SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                DataStore.getInstance().addEvaluasi(ev);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                btnSimpanEval.setEnabled(true);
+                setCursor(java.awt.Cursor.getDefaultCursor());
+                JOptionPane.showMessageDialog(DireksiFrame.this, "Evaluasi panen berhasil disimpan dengan ID: " + util.UiStyles.escapeHtml(newId));
+                refreshEvalTable();
+                resetEvalForm();
+            }
+        }.execute();
     }//GEN-LAST:event_btnSimpanEvalActionPerformed
 
     private void btnPerbaruiEvalActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnPerbaruiEvalActionPerformed
@@ -1158,11 +1196,26 @@ public class DireksiFrame extends javax.swing.JFrame {
         }
         String cPetugas = existing != null ? existing.getCatatanPetugas() : "-";
         Evaluasi ev = new Evaluasi(selectedEvalId, tglAwal, tglAkhir, metrics[0], metrics[1], status, cTindakLanjut, cEvaluasi, cPetugas);
-        DataStore.getInstance().updateEvaluasi(ev);
 
-        JOptionPane.showMessageDialog(this, "Data evaluasi berhasil diperbarui!");
-        refreshEvalTable();
-        resetEvalForm();
+        btnPerbaruiEval.setEnabled(false);
+        setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
+
+        new javax.swing.SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                DataStore.getInstance().updateEvaluasi(ev);
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                btnPerbaruiEval.setEnabled(true);
+                setCursor(java.awt.Cursor.getDefaultCursor());
+                JOptionPane.showMessageDialog(DireksiFrame.this, "Data evaluasi berhasil diperbarui!");
+                refreshEvalTable();
+                resetEvalForm();
+            }
+        }.execute();
     }//GEN-LAST:event_btnPerbaruiEvalActionPerformed
 
     private void btnHapusEvalActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnHapusEvalActionPerformed
@@ -1176,14 +1229,32 @@ public class DireksiFrame extends javax.swing.JFrame {
             JOptionPane.YES_NO_OPTION,
             JOptionPane.WARNING_MESSAGE);
         if (confirm == JOptionPane.YES_OPTION) {
-            try {
-                DataStore.getInstance().deleteEvaluasi(selectedEvalId);
-                JOptionPane.showMessageDialog(this, "Data berhasil dihapus!");
-                refreshEvalTable();
-                resetEvalForm();
-            } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, "<html><div style='width: 320px;'><b>Gagal Menghapus Evaluasi:</b><br>" + ex.getMessage() + "</div></html>", "Peringatan", JOptionPane.WARNING_MESSAGE);
-            }
+            btnHapusEval.setEnabled(false);
+            setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
+
+            new javax.swing.SwingWorker<Boolean, Void>() {
+                @Override
+                protected Boolean doInBackground() throws Exception {
+                    return DataStore.getInstance().deleteEvaluasi(selectedEvalId);
+                }
+
+                @Override
+                protected void done() {
+                    btnHapusEval.setEnabled(true);
+                    setCursor(java.awt.Cursor.getDefaultCursor());
+                    try {
+                        if (get()) {
+                            JOptionPane.showMessageDialog(DireksiFrame.this, "Data berhasil dihapus!");
+                            refreshEvalTable();
+                            resetEvalForm();
+                        } else {
+                            JOptionPane.showMessageDialog(DireksiFrame.this, "Gagal menghapus data evaluasi.", "Error", JOptionPane.ERROR_MESSAGE);
+                        }
+                    } catch (Exception ex) {
+                        JOptionPane.showMessageDialog(DireksiFrame.this, "<html><div style='width: 320px;'><b>Gagal Menghapus Evaluasi:</b><br>" + util.UiStyles.escapeHtml(ex.getMessage()) + "</div></html>", "Peringatan", JOptionPane.WARNING_MESSAGE);
+                    }
+                }
+            }.execute();
         }
     }//GEN-LAST:event_btnHapusEvalActionPerformed
 
